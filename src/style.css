@@ -1,0 +1,14 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+  background: #fcd5de;
+  color: #8a1f4b;
+  font-family: system-ui, "Segoe UI", Tahoma, sans-serif;
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+main { padding: 24px; }
+img { max-width: 70vw; height: auto; border-radius: 32px; }
+h1 { font-size: 2.2rem; margin-top: 16px; }
+p { margin-top: 8px; opacity: .8; }
