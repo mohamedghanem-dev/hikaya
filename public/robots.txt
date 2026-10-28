@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /g/
+Disallow: /admin
+
+Sitemap: https://hikaya-story.web.app/sitemap.xml

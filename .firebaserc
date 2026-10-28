@@ -1,1 +1,5 @@
-{ "projects": { "default": "hikaya-story" } }
+{
+  "projects": {
+    "default": "hikaya-story"
+  }
+}
