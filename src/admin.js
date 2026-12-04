@@ -1,8 +1,12 @@
 import './admin.css';
 import { sb, mediaUrl, loadSettings } from './supabase.js';
-import { CATEGORIES, SECTION_TYPES, THEME_FONTS, DECOS, THEME_STYLES, DEFAULT_SETTINGS, DEFAULT_TEMPLATES, DEFAULT_SONGS, VARIANTS, socialLink, whatsappLink } from './data.js';
+import { CATEGORIES, SECTION_TYPES, THEME_FONTS, DECOS, THEME_STYLES, DEFAULT_SETTINGS, DEFAULT_TEMPLATES, KEEP_KEYS, DEFAULT_SONGS, VARIANTS, socialLink, whatsappLink } from './data.js';
 import { esc, renderGift, resolveDate } from './render.js';
 import { initGift } from './gift.js';
+import { tabOrders } from './admin-orders.js';
+import { toWebp, extOf, kb } from './media.js';
+import { cropImage } from './crop.js';
+import { mountEditor } from './editor.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -26,24 +30,7 @@ const copy = async (text) => {
   try { await navigator.clipboard.writeText(text); toast('اتنسخ'); } catch (_) { prompt('انسخ اللينك:', text); }
 };
 
-async function compressImage(file, maxSide = 1280, targetKB = 140) {
-  const bmp = await createImageBitmap(file);
-  const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * k);
-  c.height = Math.round(bmp.height * k);
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  let q = 0.82;
-  let blob = null;
-  for (let i = 0; i < 6; i++) {
-    blob = await new Promise((r) => c.toBlob(r, 'image/webp', q));
-    if (!blob || blob.size <= targetKB * 1024) break;
-    q -= 0.1;
-  }
-  if (!blob) blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.8));
-  return blob;
-}
-const extOf = (blob) => (blob.type === 'image/webp' ? 'webp' : blob.type === 'image/png' ? 'png' : 'jpg');
+const compressImage = (f, maxSide, targetKB) => toWebp(f, { maxSide: maxSide && maxSide < 1000 ? maxSide : 1080, targetKB: targetKB && targetKB < 100 ? Math.min(targetKB, 30) : 45, minSide: maxSide && maxSide < 1000 ? 240 : 420 });
 
 export async function mountAdmin(r) {
   root = r;
@@ -80,7 +67,7 @@ function renderLogin(msg = '') {
   });
 }
 
-const TABS = [['gifts', 'الهدايا'], ['songs', 'الأغاني'], ['templates', 'القوالب'], ['settings', 'الإعدادات']];
+const TABS = [['gifts', 'الهدايا'], ['songs', 'الأغاني'], ['orders', 'العملاء والطلبات'], ['templates', 'القوالب'], ['settings', 'الإعدادات']];
 
 function renderShell(tab = 'gifts') {
   root.innerHTML = `<div class="adm"><header class="ahead"><b>حكاية · لوحة التحكم</b><button class="abtn sm" id="out">خروج</button></header>
@@ -89,7 +76,7 @@ function renderShell(tab = 'gifts') {
   tabEl = $('#tab');
   $('#out').addEventListener('click', async () => { await sb.auth.signOut(); renderLogin(); });
   $$('.tabs button').forEach((b) => b.addEventListener('click', () => renderShell(b.dataset.tab)));
-  ({ gifts: tabGifts, songs: tabSongs, templates: tabTemplates, settings: tabSettings })[tab](tabEl);
+  ({ gifts: tabGifts, orders: (e) => tabOrders(e, { toast, fail, copy }), songs: tabSongs, templates: tabTemplates, settings: tabSettings })[tab](tabEl);
 }
 
 /* ============ الإعدادات ============ */
@@ -128,8 +115,14 @@ async function tabSongs(el) {
   el.innerHTML = `<div class="panel"><h2>مكتبة الأغاني</h2>
     <div id="lib"></div>
     <div class="dz" id="dz">اسحب ملفات MP3 هنا أو دوس للاختيار<small>أقصى حجم للملف 10 ميجا</small><input type="file" id="fi" accept="audio/mpeg,.mp3" multiple hidden></div>
-    <div id="slist" class="list"></div></div>`;
+    <div id="slist" class="list"></div></div>
+    <div class="pbar" id="pbar" hidden><button class="abtn sm" id="ppb">❚❚</button><div class="pinfo"><b id="ptt"></b><div class="pseek" id="pseek"><i></i></div></div><button class="abtn sm" id="pcl">✕</button></div>`;
   let player = null;
+  const pb = $('#pbar');
+  const setPlay = (on) => { $('#ppb').textContent = on ? '❚❚' : '▶'; $$('.row .play').forEach((b) => { b.textContent = '▶'; }); if (on && player) { const r = $$('.row[data-path]').find((x) => x.dataset.path === player._p); if (r) r.querySelector('.play').textContent = '❚❚'; } };
+  $('#ppb').addEventListener('click', () => { if (!player) return; player.paused ? player.play() : player.pause(); });
+  $('#pcl').addEventListener('click', () => { if (player) player.pause(); player = null; pb.hidden = true; setPlay(false); });
+  $('#pseek').addEventListener('click', (e) => { if (!player || !player.duration) return; const r = e.currentTarget.getBoundingClientRect(); player.currentTime = ((r.right - e.clientX) / r.width) * player.duration; });
   const drawLib = (have) => {
     const miss = DEFAULT_SONGS.filter((x) => !have.some((h) => h.file_path === x.file));
     $('#lib').innerHTML = miss.length ? `<div class="bar2"><span>فيه ${miss.length} أغاني جاهزة لسه ما اتضافتش</span><button class="abtn pri sm" id="addlib">ضيفها للمكتبة</button></div>` : '';
@@ -175,8 +168,15 @@ async function tabSongs(el) {
     const row = e.target.closest('.row');
     if (!row) return;
     if (e.target.closest('.play')) {
+      if (player && player._p === row.dataset.path) { player.paused ? player.play() : player.pause(); return; }
       if (player) player.pause();
       player = new Audio(mediaUrl('music', row.dataset.path));
+      player._p = row.dataset.path;
+      pb.hidden = false;
+      $('#ptt').textContent = '♫ ' + row.querySelector('.title').value;
+      player.addEventListener('play', () => setPlay(true));
+      player.addEventListener('pause', () => setPlay(false));
+      player.addEventListener('timeupdate', () => { if (player && player.duration) $('#pseek i').style.width = (player.currentTime / player.duration) * 100 + '%'; });
       player.play().catch(() => toast('مقدرتش أشغل الملف', true));
     }
     if (e.target.closest('.del')) {
@@ -196,20 +196,25 @@ async function tabSongs(el) {
 }
 
 /* ============ الهدايا ============ */
+let tabSeq = 0;
 async function tabGifts(el) {
+  const my = ++tabSeq;
   el.innerHTML = '<div class="panel"><div class="spin"></div></div>';
-  const { data, error } = await sb.from('gifts').select('id,slug,title,status,created_at,templates(name)').order('created_at', { ascending: false });
+  const { data, error } = await sb.from('gifts').select('id,slug,title,status,created_at,edit_hash,edit_forever,templates(name)').order('created_at', { ascending: false });
+  if (my !== tabSeq) return;
   if (error) return fail(error);
   el.innerHTML = `<div class="panel"><div class="bar2"><h2>الهدايا</h2><button class="abtn pri" id="new">+ هدية جديدة</button></div>
     <div class="list">${data.length ? data.map((g) => `<div class="row g" data-id="${g.id}" data-slug="${esc(g.slug)}">
       <div class="grow"><b>${esc(g.title || 'بدون عنوان')}</b><small class="muted">${esc((g.templates && g.templates.name) || '')} · /g/${esc(g.slug)}</small></div>
-      <span class="pill ${g.status}">${g.status === 'published' ? 'منشورة' : 'مسودة'}</span>
-      <button class="abtn sm edit">تعديل</button><button class="abtn sm cp">لينك</button><button class="abtn sm danger del">حذف</button></div>`).join('') : '<p class="muted">مفيش هدايا لسه.</p>'}</div></div>`;
+      <span class="pill ${g.status}">${g.status === 'published' ? 'منشورة' : 'مسودة'}</span>${g.edit_hash ? `<span class="pill code${g.edit_forever ? ' forever' : ''}">${g.edit_forever ? '🔑 دائم' : '🔑 عادي'}</span>` : ''}
+      <button class="abtn sm pri live">✏️ تعديل مباشر</button><button class="abtn sm edit">فورم</button><button class="abtn sm code">🔑 كود العميل</button><button class="abtn sm cp">لينك</button><button class="abtn sm danger del">حذف</button></div>`).join('') : '<p class="muted">مفيش هدايا لسه.</p>'}</div></div>`;
   $('#new').addEventListener('click', () => giftEditor(el, null));
   $('.list', el).addEventListener('click', async (e) => {
     const row = e.target.closest('.row.g');
     if (!row) return;
     if (e.target.closest('.edit')) giftEditor(el, row.dataset.id);
+    if (e.target.closest('.live')) liveEditor(el, row.dataset.id);
+    if (e.target.closest('.code')) editCode(el, data.find((x) => x.id === row.dataset.id));
     if (e.target.closest('.cp')) copy(`${location.origin}/g/${row.dataset.slug}`);
     if (e.target.closest('.del')) {
       if (!confirm('تحذف الهدية دي نهائي؟')) return;
@@ -219,6 +224,87 @@ async function tabGifts(el) {
   });
 }
 
+async function liveEditor(el, id) {
+  const [g, tq, sq] = await Promise.all([
+    sb.from('gifts').select('*').eq('id', id).single(),
+    sb.from('templates').select('id,key,name,sections,theme'),
+    sb.from('songs').select('id,title,file_path,size_bytes,gift_id').order('title'),
+  ]);
+  if (g.error || tq.error) return fail(g.error || tq.error);
+  const t = tq.data.find((x) => x.id === g.data.template_id);
+  const ov = document.createElement('div');
+  document.body.appendChild(ov);
+  mountEditor(ov, {
+    template: t, content: g.data.content, title: g.data.title, songId: g.data.song_id,
+    songs: (sq.data || []).map((s) => ({ id: s.id, title: s.title, path: s.file_path, size: s.size_bytes, mine: !!s.gift_id })),
+    publicUrl: `${location.origin}/g/${g.data.slug}`, mediaUrl,
+    async uploadImage(blob) {
+      const path = `${id}/${uid()}.${extOf(blob)}`;
+      const up = await sb.storage.from('gift-media').upload(path, blob, { contentType: blob.type });
+      if (up.error) throw up.error;
+      return path;
+    },
+    async uploadSong(f) {
+      const path = `${id}/${uid()}.mp3`;
+      const up = await sb.storage.from('music').upload(path, f, { contentType: 'audio/mpeg' });
+      if (up.error) throw up.error;
+      const ins = await sb.from('songs').insert({ title: f.name.replace(/\.mp3$/i, ''), file_path: path, size_bytes: f.size, gift_id: id }).select().single();
+      if (ins.error) throw ins.error;
+      return { id: ins.data.id, title: ins.data.title, path, size: f.size, mine: true };
+    },
+    async onSave({ title, content, song_id }) {
+      const { error } = await sb.from('gifts').update({ title, content, song_id }).eq('id', id);
+      if (error) throw error;
+    },
+    onExit() { ov.remove(); tabGifts(el); },
+  });
+}
+
+async function editCode(el, g) {
+  const { id, slug } = g;
+  let forever = !!g.edit_forever;
+  const link = `${location.origin}/g/${slug}/admin`;
+
+  const m = document.createElement('div');
+  m.className = 'modal codebox';
+  document.body.appendChild(m);
+
+  const draw = () => {
+    m.innerHTML = `<div class="panel"><h2>كود تعديل العميل</h2>
+      <p class="muted">العميل بيعدّل هديته (صور وأغاني ونصوص وألوان) من لينك خاص + كود، من غير حساب.</p>
+      <div class="linkbox"><b>لينك التعديل:</b><span dir="ltr">${esc(link)}</span>
+      <b>الحالة:</b><span>${g.edit_hash ? 'فيه كود شغال' : 'مفيش كود لسه'} · ${forever ? 'دائم ♾' : 'عادي (بيقفل بعد شوية)'}</span></div>
+      <label class="chk"><input type="checkbox" id="fev" ${forever ? 'checked' : ''}> كود دائم — يفضل شغال على طول، مش هيقفل ولا يحتاج يتبعت تاني</label>
+      <div class="acts"><button class="abtn pri" id="gen">${g.edit_hash ? 'اعمل كود جديد' : 'اعمل كود'}</button><button class="abtn" id="cpl2">نسخ اللينك</button><button class="abtn" id="cls">قفل</button></div>
+      <div id="newcode"></div></div>`;
+    $('#cls', m).addEventListener('click', () => { m.remove(); tabGifts(el); });
+    $('#cpl2', m).addEventListener('click', () => copy(link));
+    $('#fev', m).addEventListener('change', async (e) => {
+      const v = e.target.checked;
+      const { error } = await sb.rpc('admin_set_edit_forever', { p_gift: id, p_forever: v });
+      if (error) { fail(error); e.target.checked = !v; return; }
+      forever = v;
+      g.edit_forever = v;
+      toast(v ? 'الكود بقى دائم ♾' : 'الكود بقى عادي (٨ ساعات)');
+      draw();
+    });
+    $('#gen', m).addEventListener('click', async () => {
+      if (g.edit_hash && !confirm('هعمل كود جديد (والكود القديم هيبطل). نكمل؟')) return;
+      const a = 'abcdefghjkmnpqrstuvwxyz23456789';
+      const rnd = crypto.getRandomValues(new Uint8Array(8));
+      const code = [...rnd].map((x) => a[x % a.length]).join('');
+      const { error } = await sb.rpc('admin_set_edit_code', { p_gift: id, p_code: code });
+      if (error) return fail(error);
+      g.edit_hash = 'set';
+      const msg = `تقدر تعدّل هديتك (صور وأغاني ونصوص وألوان) من هنا:\n${link}\nكود التعديل: ${code}${forever ? '\n(الكود ده شغال على طول، احفظه)' : ''}`;
+      $('#newcode', m).innerHTML = `<div class="linkbox"><b>الكود الجديد (بيظهر مرة واحدة بس):</b><span dir="ltr" class="bigcode">${esc(code)}</span></div>
+        <div class="acts"><button class="abtn pri" id="cpm">نسخ الرسالة كاملة</button><a class="abtn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">ابعتها واتساب</a></div>`;
+      $('#cpm', m).addEventListener('click', () => copy(msg));
+    });
+  };
+  draw();
+}
+
 const NEED = {
   counter: ['counter'], timeline: ['timeline'], photos: ['photos'], message: ['message'], game: ['game'],
   details: ['details'], countdown: ['countdown'], closing: ['closing'],
@@ -226,7 +312,7 @@ const NEED = {
 
 async function giftEditor(el, id) {
   const [tq, sq] = await Promise.all([
-    sb.from('templates').select('id,key,name,category,sections,theme').order('sort'),
+    sb.from('templates').select('id,key,name,category,sections,theme,sample,badge,description').order('sort'),
     sb.from('songs').select('id,title').order('title'),
   ]);
   if (tq.error) return fail(tq.error);
@@ -247,7 +333,8 @@ async function giftEditor(el, id) {
 
   el.innerHTML = `<form class="panel" id="gf"><div class="bar2"><h2>${id ? 'تعديل هدية' : 'هدية جديدة'}</h2><button type="button" class="abtn sm" id="back">رجوع</button></div>
     ${field('عنوان الهدية (بيظهر قبل ما يفتحوها)', inp('title', g.title))}
-    ${field('القالب', `<select name="template_id">${templates.map((t) => `<option value="${t.id}" ${t.id === g.template_id ? 'selected' : ''}>${esc(t.name)} — ${esc((CATEGORIES.find((x) => x.key === t.category) || {}).label || '')}</option>`).join('')}</select>`)}
+    <div class="f"><span>اختار القالب (دوس على الصورة، "معاينة" بتفتح الديمو)</span><div class="tpick" id="tpick"></div></div>
+    ${field('القالب', `<select name="template_id" hidden>${templates.map((t) => `<option value="${t.id}" ${t.id === g.template_id ? 'selected' : ''}>${esc(t.name)} — ${esc((CATEGORIES.find((x) => x.key === t.category) || {}).label || '')}</option>`).join('')}</select>`)}
     ${field('اللينك (حروف إنجليزي وأرقام)', inp('slug', g.slug, 'dir="ltr" placeholder="ahmed-sara"'), 'فاضي = يتعمل لوحده')}
     ${field('الحالة', `<select name="status"><option value="draft" ${g.status === 'draft' ? 'selected' : ''}>مسودة</option><option value="published" ${g.status === 'published' ? 'selected' : ''}>منشورة</option></select>`)}
     <hr>
@@ -266,7 +353,7 @@ async function giftEditor(el, id) {
     <div data-need="game"><hr>${field('السؤال', inp('askQuestion', c.askQuestion, 'placeholder="بتحبيني؟"'))}${field('زرار "أيوه"', inp('askYes', c.askYes))}${field('زرار "لأ"', inp('askNo', c.askNo))}${field('الرد لما تدوس أيوه', inp('askAfter', c.askAfter))}</div>
     <div data-need="details countdown"><hr>${field('موعد المناسبة', inp('eventDate', resolveDate(c.eventDate), 'type="datetime-local"'))}</div>
     <div data-need="details"><hr>${field('المكان', inp('eventPlace', c.eventPlace))}${field('تفاصيل المكان', inp('eventPlaceNote', c.eventPlaceNote))}${field('الدعوة موجهة إلى', inp('audience', c.audience))}${field('لينك الخريطة (اختياري)', inp('mapUrl', c.mapUrl, 'dir="ltr" placeholder="https://maps.app.goo.gl/..."'))}</div>
-    <div data-need="photos"><hr><div class="f"><span>الصور</span><div id="phs" class="phs"></div><input type="file" id="phf" accept="image/*" multiple hidden><button type="button" class="abtn sm" id="phb">+ ضيف صور</button><small>بتتصغّر لوحدها قبل الرفع (حوالي 100KB للصورة)</small></div></div>
+    <div data-need="photos"><hr><div class="f"><span>الصور</span><div id="phs" class="phs"></div><input type="file" id="phf" accept="image/*" multiple hidden><button type="button" class="abtn sm" id="phb">+ ضيف صور</button><small>بتتصغّر لوحدها قبل الرفع (حوالي ٥٠KB أو أقل للصورة)</small></div></div>
     <div data-need="closing"><hr>${field('جملة الختام', inp('closing', c.closing))}</div>
     <hr>
     ${field('الأغنية', `<select name="song_id"><option value="">من غير أغنية</option>${songs.map((s) => `<option value="${s.id}" ${s.id === g.song_id ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select>`)}
@@ -282,7 +369,20 @@ async function giftEditor(el, id) {
     const have = secs();
     $$('[data-need]', form).forEach((b) => { b.hidden = !b.dataset.need.split(' ').some((n) => have.includes(n)); });
   };
+  const drawPick = () => {
+    $('#tpick').innerHTML = templates.map((t) => tplCard(t, { selected: t.id === F.template_id.value, pick: true })).join('');
+    lazyThumbs($('#tpick'), templates);
+  };
+  $('#tpick').addEventListener('click', (e) => {
+    if (e.target.closest('a')) return;
+    const c = e.target.closest('.tcard');
+    if (!c) return;
+    F.template_id.value = c.dataset.id;
+    drawPick();
+    applyNeeds();
+  });
   F.template_id.addEventListener('change', applyNeeds);
+  drawPick();
   applyNeeds();
 
   const drawAv = () => { $('#av').innerHTML = avatarPhoto ? `<img class="thumb" src="${esc(mediaUrl('gift-media', avatarPhoto))}"> <button type="button" class="abtn sm danger" id="avx">شيل</button>` : ''; };
@@ -292,7 +392,10 @@ async function giftEditor(el, id) {
     const f = e.target.files[0];
     if (!f) return;
     try {
-      const blob = await compressImage(f, 600, 80);
+      const r = await cropImage(f, { title: 'قص صورة الأفاتار', aspect: 1 });
+      if (r === null) { e.target.value = ''; return; }
+      const src = r === 'original' ? f : r.blob;
+      const blob = await compressImage(src, 600, 80);
       const path = `${folder}/${uid()}.${extOf(blob)}`;
       const up = await sb.storage.from('gift-media').upload(path, blob, { contentType: blob.type });
       if (up.error) return fail(up.error);
@@ -321,27 +424,44 @@ async function giftEditor(el, id) {
   });
 
   const drawPhotos = () => {
-    $('#phs').innerHTML = photos.map((p, i) => `<div class="ph" data-i="${i}"><img src="${esc(mediaUrl('gift-media', p.path))}"><input class="cap" placeholder="كلمة تحت الصورة" value="${esc(p.caption || '')}"><button type="button" class="abtn sm danger phx">✕</button></div>`).join('');
+    $('#phs').innerHTML = photos.map((p, i) => `<div class="ph" data-i="${i}"><img src="${esc(mediaUrl('gift-media', p.path))}"><input class="cap" placeholder="كلمة تحت الصورة" value="${esc(p.caption || '')}"><div class="phm"><button type="button" class="abtn sm phmv" data-d="-1" ${i === 0 ? 'disabled' : ''} title="قدّمها">→</button><button type="button" class="abtn sm phmv" data-d="1" ${i === photos.length - 1 ? 'disabled' : ''} title="أخّرها">←</button><button type="button" class="abtn sm danger phx">✕</button></div></div>`).join('');
   };
   drawPhotos();
   $('#phb').addEventListener('click', () => $('#phf').click());
   $('#phf').addEventListener('change', async (e) => {
-    for (const f of [...e.target.files]) {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (!files.length) return;
+    let ok = 0, skipped = 0;
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
       try {
-        const blob = await compressImage(f);
+        const r = await cropImage(f, { title: 'قص الصورة', index: i + 1, count: files.length });
+        if (r === null) { skipped = files.length - ok; break; } // إلغاء = وقف الباقي
+        toast(files.length > 1 ? `بترفع صورة ${i + 1} من ${files.length}…` : 'بترفع الصورة…');
+        const blob = await compressImage(r === 'original' ? f : r.blob);
         const path = `${folder}/${uid()}.${extOf(blob)}`;
         const up = await sb.storage.from('gift-media').upload(path, blob, { contentType: blob.type });
         if (up.error) { fail(up.error); continue; }
         photos.push({ path, caption: '' });
+        ok++;
         drawPhotos();
       } catch (er) { fail(er); }
     }
-    e.target.value = '';
+    if (ok) toast(files.length > 1 ? `اترفعت ${ok} من ${files.length} صورة ✓` : 'اترفعت الصورة ✓');
+    else if (skipped) toast('اتلغى رفع الصور');
   });
   $('#phs').addEventListener('input', (e) => {
     if (e.target.classList.contains('cap')) photos[+e.target.closest('.ph').dataset.i].caption = e.target.value;
   });
   $('#phs').addEventListener('click', (e) => {
+    const mv = e.target.closest('.phmv');
+    if (mv) {
+      const i = +mv.closest('.ph').dataset.i;
+      const j = i + (+mv.dataset.d);
+      if (j >= 0 && j < photos.length) { [photos[i], photos[j]] = [photos[j], photos[i]]; drawPhotos(); }
+      return;
+    }
     if (!e.target.classList.contains('phx')) return;
     const i = +e.target.closest('.ph').dataset.i;
     removed.push(photos[i].path);
@@ -405,23 +525,49 @@ async function giftEditor(el, id) {
 }
 
 /* ============ القوالب ============ */
+function tplCard(t, { selected = false, pick = false, admin = false } = {}) {
+  const cat = (CATEGORIES.find((c) => c.key === t.category) || {}).label || t.category || '';
+  return `<div class="tcard${selected ? ' sel' : ''}${t.is_active === false ? ' off' : ''}" data-id="${t.id}" data-key="${esc(t.key)}">
+    <div class="tthumb" data-key="${esc(t.key)}"><div class="tin"></div></div>
+    <div class="tinfo"><b>${esc(t.name)}</b><small class="muted">${esc(cat)}${t.is_active === false ? ' · مخفي' : ''}</small>
+    <a class="abtn sm" href="/demo/${encodeURIComponent(t.key)}" target="_blank" rel="noopener">👁 معاينة</a>
+    ${admin ? '<div class="tact"><button class="abtn sm edit">تعديل</button><button class="abtn sm dup">نسخ</button><button class="abtn sm danger del">حذف</button></div>' : ''}
+    ${pick ? `<span class="tsel">${selected ? '✓ مختار' : 'اختار'}</span>` : ''}</div></div>`;
+}
+function lazyThumbs(root, templates) {
+  const draw = (box) => {
+    const t = templates.find((x) => x.key === box.dataset.key);
+    if (!t || box.dataset.done) return;
+    box.dataset.done = '1';
+    const tin = box.firstElementChild;
+    tin.innerHTML = renderGift({ theme: t.theme, sections: (t.sections || []).filter((s) => s.enabled !== false).slice(0, 3) }, t.sample || {}, { mini: true, photoUrl: (p) => mediaUrl('gift-media', p) });
+  };
+  const boxes = $$('.tthumb', root);
+  if (!('IntersectionObserver' in window)) return boxes.forEach(draw);
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { draw(e.target); io.unobserve(e.target); } }), { rootMargin: '200px' });
+  boxes.forEach((b) => io.observe(b));
+}
+
 async function tabTemplates(el) {
+  const my = ++tabSeq;
   el.innerHTML = '<div class="panel"><div class="spin"></div></div>';
   const { data, error } = await sb.from('templates').select('*').order('sort');
+  if (my !== tabSeq) return;
   if (error) return fail(error);
   el.innerHTML = `<div class="panel"><div class="bar2"><h2>القوالب</h2><div><button class="abtn" id="impt">استيراد القوالب الجاهزة (${DEFAULT_TEMPLATES.length})</button> <button class="abtn pri" id="newt">+ قالب جديد</button></div></div>
-    <div class="list">${data.map((t) => `<div class="row t" data-id="${t.id}"><div class="grow"><b>${esc(t.name)}</b><small class="muted">${esc((CATEGORIES.find((c) => c.key === t.category) || {}).label || t.category)} · ${esc(t.key)}</small></div>
-      <span class="pill ${t.is_active ? 'published' : 'draft'}">${t.is_active ? 'ظاهر' : 'مخفي'}</span>
-      <button class="abtn sm edit">تعديل</button><button class="abtn sm dup">نسخ</button><button class="abtn sm danger del">حذف</button></div>`).join('')}</div></div>`;
+    <div class="tgrid">${data.map((t) => tplCard(t, { admin: true })).join('')}</div></div>`;
+  lazyThumbs(el, data);
   $('#newt').addEventListener('click', () => templateEditor(el, null, false));
   $('#impt').addEventListener('click', async () => {
     if (!confirm('هيضيف القوالب الجاهزة، وأي قالب بنفس المفتاح هيتحدّث للنسخة الجاهزة (تعديلاتك عليه هتضيع). نكمل؟')) return;
-    const rows = DEFAULT_TEMPLATES.map(({ key, name, category, badge, description, sort, theme, sections, sample }) => ({ key, name, category, badge, description, sort, theme, sections, sample }));
-    const { error: er } = await sb.from('templates').upsert(rows, { onConflict: 'key' });
+    const rows = DEFAULT_TEMPLATES.map(({ key, name, category, badge, description, sort, theme, sections, sample }) => ({ key, name, category, badge, description, sort, theme, sections, sample, is_active: true }));
+    let { error: er } = await sb.from('templates').upsert(rows, { onConflict: 'key' });
+    // القوالب القديمة بتتخبى (مش بتتمسح): ممكن ترجعها من تبويب القوالب
+    if (!er) ({ error: er } = await sb.from('templates').update({ is_active: false }).not('key', 'in', `(${KEEP_KEYS.join(',')})`));
     er ? fail(er) : (toast('اتستوردت ✓'), tabTemplates(el));
   });
-  $('.list', el).addEventListener('click', async (e) => {
-    const row = e.target.closest('.row.t');
+  $('.tgrid', el).addEventListener('click', async (e) => {
+    const row = e.target.closest('.tcard');
     if (!row) return;
     const t = data.find((x) => x.id === row.dataset.id);
     if (e.target.closest('.edit')) templateEditor(el, t, true);

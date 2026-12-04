@@ -2,6 +2,7 @@
 import { parseDate } from './render.js';
 
 const DECO = {
+  snow: ['❄️', '❅', '❆', '✨'],
   hearts: ['💗', '💖', '💕'],
   butterflies: ['🦋', '💜', '✨'],
   flowers: ['🌸', '🌷', '🌼'],
@@ -79,8 +80,9 @@ export function initGift(root, opts = {}) {
     step();
   };
   const secs = [...gift.querySelectorAll('.sec')];
+  let io = null;
   if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver(
+    io = new IntersectionObserver(
       (es) =>
         es.forEach((e) => {
           if (!e.isIntersecting) return;
@@ -162,6 +164,7 @@ export function initGift(root, opts = {}) {
   // كارت الكشط
   gift.querySelectorAll('.sc-box').forEach((box) => {
     const cv = box.querySelector('canvas');
+    if (!cv) return;
     const { width: w, height: h } = box.getBoundingClientRect();
     if (!w) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -201,7 +204,7 @@ export function initGift(root, opts = {}) {
   // تكبير الصور
   gift.addEventListener('click', (e) => {
     const img = e.target.closest('.polaroid img');
-    if (!img) return;
+    if (!img || img.closest('.v-stack')) return;
     const ov = document.createElement('div');
     ov.className = 'lightbox';
     ov.innerHTML = `<img src="${img.src}" alt="" />`;
@@ -218,7 +221,7 @@ export function initGift(root, opts = {}) {
     const bar = document.createElement('div');
     bar.className = 'player';
     bar.innerHTML = `<button type="button" class="pp" aria-label="تشغيل">▶</button><div class="pinfo"><b></b><div class="bar"><i></i></div></div>`;
-    bar.querySelector('b').textContent = '♫ ' + (opts.songTitle || 'أغنيتنا');
+    bar.querySelector('b').textContent = '♫ ' + (opts.songTitle || 'أغنيتنا') + (opts.songCredit ? ' · ' + opts.songCredit : '');
     const btn = bar.querySelector('.pp');
     const prog = bar.querySelector('i');
     btn.addEventListener('click', () => (audio.paused ? audio.play().catch(() => {}) : audio.pause()));
@@ -231,10 +234,130 @@ export function initGift(root, opts = {}) {
     if (opts.tapStart) document.addEventListener('pointerdown', (e) => { if (!dead && !e.target.closest('.player')) audio.play().catch(() => {}); }, { once: true });
   }
 
+  // لمسة: أي دوسة بتطلّع شرارات صغيرة (إحساس بالتفاعل)
+  if (!gift.classList.contains('static')) {
+    gift.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.player,.polaroids')) return;
+      for (let i = 0; i < 5; i++) {
+        const s = document.createElement('span');
+        s.className = 'spark';
+        s.textContent = (chars || ['✨'])[i % (chars || ['✨']).length];
+        s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px';
+        s.style.setProperty('--dx', (Math.random() * 90 - 45) + 'px');
+        s.style.setProperty('--dy', (-30 - Math.random() * 60) + 'px');
+        document.body.appendChild(s);
+        setTimeout(() => s.remove(), 800);
+      }
+      if (navigator.vibrate) navigator.vibrate(8);
+    });
+  }
+
+  // تأكيد حضور
+  const rs = gift.querySelector('[data-rsvp]');
+  if (rs) rs.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-r]');
+    if (!b) return;
+    rs.querySelector('.game-btns').hidden = true;
+    const a = rs.querySelector('.after');
+    a.hidden = false; a.textContent = b.dataset.r === '1' ? rs.dataset.thanks : 'تمام، هنفتقدك 🤍';
+    if (b.dataset.r === '1' && layer && chars) for (let i = 0; i < 16; i++) setTimeout(() => floaty(layer, chars, true), i * 60);
+  });
+
+  // تصويت
+  const poll = gift.querySelector('[data-poll]');
+  if (poll) poll.addEventListener('click', (e) => {
+    const b = e.target.closest('.opt');
+    if (!b || poll.classList.contains('done')) return;
+    poll.classList.add('done');
+    const opts = [...poll.querySelectorAll('.opt')];
+    const base = opts.map((o) => (o === b ? 5 : 1) + Math.floor(Math.random() * 4));
+    const sum = base.reduce((x, y) => x + y, 0);
+    opts.forEach((o, i) => { const pc = Math.round((base[i] / sum) * 100); o.querySelector('i').style.width = pc + '%'; o.querySelector('b').textContent = pc + '%'; });
+    b.classList.add('mine');
+  });
+
+  // لمبات الشجرة
+  gift.querySelectorAll('[data-lights] .bulb').forEach((b, i) => {
+    b.style.setProperty('--h', (i * 41) % 360);
+    b.style.animationDelay = (i * 0.2) + 's';
+    b.addEventListener('click', () => b.classList.toggle('off'));
+  });
+
+  // علبة الهدية
+  gift.querySelectorAll('[data-giftbox] .gb').forEach((b) => b.addEventListener('click', () => {
+    if (b.classList.contains('open')) return;
+    b.classList.add('open');
+    if (layer && chars) for (let i = 0; i < 18; i++) setTimeout(() => floaty(layer, chars, true), i * 50);
+  }));
+
+  // كروت الصور بتتسحب
+  gift.querySelectorAll('.v-stack .polaroids').forEach((box) => {
+    const cards = [...box.children];
+    let order = cards.slice();
+    const rots = [0, -5, 4, -3, 6];
+    const layout = () => order.forEach((c, i) => {
+      c.style.transition = 'transform .45s cubic-bezier(.2,.8,.2,1), opacity .45s';
+      c.style.zIndex = 50 - i;
+      c.style.opacity = i > 3 ? 0 : 1;
+      c.style.transform = `translateY(${i * 9}px) rotate(${rots[i % 5]}deg) scale(${1 - i * 0.045})`;
+      c.style.pointerEvents = i === 0 ? 'auto' : 'none';
+    });
+    layout();
+    const next = (dir) => {
+      const top = order[0];
+      top.style.transition = 'transform .4s ease-in, opacity .4s';
+      top.style.transform = `translateX(${dir * 130}%) rotate(${dir * 24}deg)`;
+      top.style.opacity = 0;
+      setTimeout(() => { order.push(order.shift()); layout(); }, 380);
+    };
+    let sx = null, dx = 0;
+    box.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('.polaroid') || e.target.closest('.polaroid') !== order[0]) return;
+      sx = e.clientX; dx = 0; order[0].style.transition = 'none'; box.setPointerCapture(e.pointerId);
+    });
+    box.addEventListener('pointermove', (e) => {
+      if (sx === null) return;
+      dx = e.clientX - sx;
+      order[0].style.transform = `translateX(${dx}px) rotate(${dx / 14}deg)`;
+    });
+    const end = () => {
+      if (sx === null) return;
+      const moved = Math.abs(dx);
+      sx = null;
+      if (moved > 60) next(dx > 0 ? 1 : -1);
+      else if (moved < 6) next(1);
+      else layout();
+    };
+    box.addEventListener('pointerup', end);
+    box.addEventListener('pointercancel', () => { sx = null; layout(); });
+  });
+
+  // غلاف بيتفتح
+  const cover = gift.querySelector('[data-cover]');
+  if (cover) {
+    document.body.style.overflow = 'hidden';
+    cover.querySelector('[data-open]').addEventListener('click', () => {
+      cover.classList.add('gone');
+      document.body.style.overflow = '';
+      if (audio) audio.play().catch(() => {});
+      setTimeout(() => cover.remove(), 900);
+      if (layer && chars) for (let i = 0; i < 14; i++) setTimeout(() => floaty(layer, chars, true), i * 70);
+    });
+  }
+
+  // اقرأها تاني
+  const rp = gift.querySelector('[data-replay]');
+  if (rp && io) rp.addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    secs.forEach((s) => { s.classList.remove('in'); io.observe(s); });
+    if (layer && chars) for (let i = 0; i < 12; i++) setTimeout(() => floaty(layer, chars, true), i * 80);
+  });
+
   const api = {
     startMusic: () => audio && audio.play().catch(() => {}),
     destroy: () => {
       dead = true;
+      document.body.style.overflow = '';
       timers.forEach(clearInterval);
       if (audio) audio.pause();
     },

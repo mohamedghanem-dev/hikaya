@@ -1,5 +1,5 @@
 // بيولّد supabase/setup.sql من القوالب الافتراضية في src/data.js
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { DEFAULT_TEMPLATES, DEFAULT_SETTINGS, DEFAULT_SONGS } from '../src/data.js';
 
 const ADMIN_EMAIL = 'mohamedghanemfs99@gmail.com';
@@ -34,7 +34,7 @@ create table if not exists public.templates (
   id uuid primary key default gen_random_uuid(),
   key text unique not null,
   name text not null,
-  category text not null default 'love' check (category in ('love','friends','wedding','birthday')),
+  category text not null default 'love' check (category in ('love','friends','wedding','birthday','holiday')),
   badge text not null default '',
   description text not null default '',
   sort int not null default 0,
@@ -64,6 +64,14 @@ create table if not exists public.gifts (
   passcode_hash text,
   created_at timestamptz not null default now()
 );
+
+-- لو القاعدة قديمة: نضيف تصنيف الأعياد
+alter table public.templates drop constraint if exists templates_category_check;
+alter table public.templates add constraint templates_category_check check (category in ('love','friends','wedding','birthday','holiday'));
+
+-- حماية الباسورد من التخمين: بعد ٥ محاولات غلط الهدية بتتقفل ١٠ دقايق
+alter table public.gifts add column if not exists fail_count int not null default 0;
+alter table public.gifts add column if not exists locked_until timestamptz;
 
 -- الصلاحيات (RLS)
 alter table public.settings enable row level security;
@@ -96,8 +104,21 @@ declare g public.gifts; t public.templates; s public.songs;
 begin
   select * into g from public.gifts where slug = lower(p_slug) and status = 'published';
   if not found then return null; end if;
-  if g.passcode_hash is not null and (p_pass is null or g.passcode_hash <> encode(sha256(convert_to(g.id::text || p_pass, 'UTF8')), 'hex')) then
-    return jsonb_build_object('locked', true, 'wrong', p_pass is not null);
+  if g.passcode_hash is not null then
+    if g.locked_until is not null and g.locked_until > now() then
+      return jsonb_build_object('locked', true, 'wrong', false, 'throttled', true);
+    end if;
+    if p_pass is null then
+      return jsonb_build_object('locked', true, 'wrong', false);
+    end if;
+    if g.passcode_hash <> encode(sha256(convert_to(g.id::text || p_pass, 'UTF8')), 'hex') then
+      update public.gifts
+         set fail_count = case when fail_count + 1 >= 5 then 0 else fail_count + 1 end,
+             locked_until = case when fail_count + 1 >= 5 then now() + interval '10 minutes' else locked_until end
+       where id = g.id;
+      return jsonb_build_object('locked', true, 'wrong', true);
+    end if;
+    update public.gifts set fail_count = 0, locked_until = null where id = g.id and (fail_count > 0 or locked_until is not null);
   end if;
   select * into t from public.templates where id = g.template_id;
   select * into s from public.songs where id = g.song_id;
@@ -168,5 +189,6 @@ ${songs};
 `;
 
 mkdirSync(new URL('../supabase/', import.meta.url), { recursive: true });
-writeFileSync(new URL('../supabase/setup.sql', import.meta.url), sql);
+const ordersSql = readFileSync(new URL('../supabase/orders.sql', import.meta.url), 'utf8');
+writeFileSync(new URL('../supabase/setup.sql', import.meta.url), sql + '\n' + ordersSql);
 console.log('supabase/setup.sql written:', sql.length, 'chars');

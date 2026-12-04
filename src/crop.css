@@ -1,0 +1,26 @@
+/* أداة قص الصور */
+.crp { position: fixed; inset: 0; z-index: 9999; background: rgba(12, 8, 14, .96); display: flex; align-items: center; justify-content: center; padding: 10px; font-family: inherit; }
+.crp-box { width: 100%; max-width: 640px; height: 100%; max-height: 860px; display: flex; flex-direction: column; gap: 10px; color: #fff; }
+.crp-head { display: flex; align-items: center; justify-content: space-between; }
+.crp-head b { font-size: 1.05rem; }
+.crp-count { font-weight: 400; opacity: .75; font-size: .85rem; }
+.crp-x { background: none; border: 0; color: #fff; font-size: 1.2rem; cursor: pointer; padding: 4px 8px; }
+.crp-stage { position: relative; overflow: hidden; border-radius: 14px; background: #000; flex: 1; min-height: 260px; height: min(58vh, 480px); touch-action: none; user-select: none; }
+.crp-img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: none; max-height: none; pointer-events: none; }
+.crp-win { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 9999px rgba(8, 5, 10, .62); border: 2px solid rgba(255, 255, 255, .95); border-radius: 4px; pointer-events: none; }
+.crp-win i { position: absolute; background: rgba(255, 255, 255, .35); }
+.crp-win i:nth-child(1) { left: 33.333%; top: 0; bottom: 0; width: 1px; }
+.crp-win i:nth-child(2) { left: 66.666%; top: 0; bottom: 0; width: 1px; }
+.crp-win i:nth-child(3) { top: 33.333%; left: 0; right: 0; height: 1px; }
+.crp-win i:nth-child(4) { top: 66.666%; left: 0; right: 0; height: 1px; }
+.crp-tools { display: flex; align-items: center; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
+.crp-zoom { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 180px; }
+.crp-zoom input[type="range"] { flex: 1; accent-color: #ec4c8a; }
+.crp-aspects { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.crp-chip { background: rgba(255, 255, 255, .12); color: #fff; border: 1px solid rgba(255, 255, 255, .25); border-radius: 999px; padding: 6px 14px; font-size: .85rem; cursor: pointer; font-family: inherit; }
+.crp-chip.on { background: #ec4c8a; border-color: #ec4c8a; }
+.crp-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.crp-btn { background: rgba(255, 255, 255, .12); color: #fff; border: 1px solid rgba(255, 255, 255, .25); border-radius: 10px; padding: 9px 16px; font-size: .95rem; cursor: pointer; font-family: inherit; }
+.crp-btn.pri { background: #ec4c8a; border-color: #ec4c8a; flex: 1; font-weight: 700; }
+.crp-btn.dng { color: #ffb3b3; }
+.crp-btn:active { transform: scale(.97); }
