@@ -1,4 +1,4 @@
-import { CATEGORIES, orderLink, socialLink } from './data.js';
+import { CATEGORIES, orderLink, socialLink, faqItems } from './data.js';
 import { esc, themeVars, renderGift } from './render.js';
 import { loadSettings, loadTemplates, sb } from './supabase.js';
 import { DEFAULT_SETTINGS, DEFAULT_TEMPLATES } from './data.js';
@@ -60,7 +60,7 @@ function page(s, templates, cat) {
     <h1>هدية رقمية <span>بتفضل معاكم</span></h1>
     <p>موقع صغير فيه صوركم وأغانيكم ورسايلكم، بيوصلكم برابط.</p>
     <div class="hero-row"><img class="mascot hero-m" src="/brand/mascot/wave.svg" alt="" width="170" height="170" /><div class="hero-btns"><a class="btn wa" href="${esc(orderAny)}" target="_blank" rel="noopener">اطلب على واتساب</a><a class="btn pri" href="/designs" data-link>شوف الديزاينز</a></div></div>
-    <p class="hero-price">من ${esc(s.price)} جنيه · التسليم في نفس اليوم تقريبًا</p>
+    <p class="hero-price">من ${esc(s.price)} جنيه · اللينك في دقايق بعد التحويل</p>
   </section>
 
   <section class="promo"><p class="eyebrow">شوف بعينك</p><h2>هديتك بتبقى كده</h2>
@@ -74,6 +74,7 @@ function page(s, templates, cat) {
 
   <section class="steps"><h2>إزاي بتتم؟</h2>
     <ol>${STEPS.map((t, i) => `<li><span class="num">${i + 1}</span>${t}</li>`).join('')}</ol>
+    <p class="steps-faq">لسه عندك أسئلة؟ <a href="#faq">شوف الأسئلة الشائعة</a></p>
   </section>
 
   <section class="pricebox"><div class="tag">
@@ -81,6 +82,16 @@ function page(s, templates, cat) {
     <a class="btn yel" href="${esc(orderAny)}" target="_blank" rel="noopener">اطلبها دلوقتي</a>
     <p class="custom">ديزاين مخصوص؟ من ${esc(s.custom_price)} جنيه</p>
   </div></section>
+
+  <section class="faq" id="faq">
+    <p class="eyebrow">قبل ما تطلب</p><h2>الأسئلة الشائعة</h2>
+    <p class="faq-sub">أكتر حاجات بتتسأل عن حكاية، إجاباتها هنا.</p>
+    <div class="faq-list">${faqItems(s).map((it, i) => `<details class="qa">
+      <summary><span class="qn">${i + 1}</span><span class="qt">${esc(it.q)}</span><span class="chev" aria-hidden="true"></span></summary>
+      <div class="ans"><p>${esc(it.a)}</p></div>
+    </details>`).join('')}</div>
+    <p class="faq-more">لسه عندك سؤال تاني؟ <a href="${esc(orderAny)}" target="_blank" rel="noopener">كلمنا على واتساب</a></p>
+  </section>
 
   <section class="leadform" id="order">
     <img class="mascot cta-m" src="/brand/mascot/point.svg" alt="" width="110" height="110" />
@@ -101,7 +112,7 @@ function page(s, templates, cat) {
     <p class="allwrap"><a class="btn pri" href="/designs" data-link>شوف كل الديزاينز (${templates.length})</a></p>
   </section>
 
-  <footer class="foot"><img src="/brand/wordmark.png" alt="Hikaya" /><p>الهدية اللي معاكم دايمًا</p><p class="credit">موسيقى الكريسماس: Kevin MacLeod (incompetech.com) · CC BY 4.0</p><div class="icons">${icons(s)}</div></footer>`;
+  <footer class="foot"><img src="/brand/wordmark.png" alt="Hikaya" /><p>الهدية اللي معاكم دايمًا</p><p class="foot-links"><a href="#faq">الأسئلة الشائعة</a></p><p class="credit">موسيقى الكريسماس: Kevin MacLeod (incompetech.com) · CC BY 4.0</p><div class="icons">${icons(s)}</div></footer>`;
 }
 
 export async function mountLanding(root) {
