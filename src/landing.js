@@ -1,6 +1,6 @@
 import { CATEGORIES, orderLink, socialLink } from './data.js';
 import { esc, themeVars, renderGift } from './render.js';
-import { loadSettings, loadTemplates } from './supabase.js';
+import { loadSettings, loadTemplates, sb } from './supabase.js';
 import { DEFAULT_SETTINGS, DEFAULT_TEMPLATES } from './data.js';
 
 const ICON = {
@@ -50,16 +50,21 @@ function icons(s) {
 }
 
 function page(s, templates, cat) {
+  const orderAny = orderLink(s, 'أهلاً حكاية، عايز أعمل موقع هدية');
   const cats = CATEGORIES.filter((c) => templates.some((t) => t.category === c.key));
   const shown = cat === 'all' ? templates : templates.filter((t) => t.category === cat);
-  const orderAny = orderLink(s, 'أهلاً حكاية، عايز أعمل موقع هدية');
   return `
   <header class="top"><a href="/" data-link class="logo"><img src="/brand/wordmark.png" alt="Hikaya" /></a><nav class="icons">${icons(s)}</nav></header>
 
   <section class="hero-l">
     <h1>هدية رقمية <span>بتفضل معاكم</span></h1>
     <p>موقع صغير فيه صوركم وأغانيكم ورسايلكم، بيوصلكم برابط.</p>
-    <div class="hero-row"><img class="gift3d" src="/brand/gift.png" alt="" width="150" height="150" /><a class="btn pri" href="#designs">شوف الديزاينز</a></div>
+    <div class="hero-row"><img class="mascot hero-m" src="/brand/mascot/wave.svg" alt="" width="170" height="170" /><div class="hero-btns"><a class="btn wa" href="${esc(orderAny)}" target="_blank" rel="noopener">اطلب على واتساب</a><a class="btn pri" href="/designs" data-link>شوف الديزاينز</a></div></div>
+    <p class="hero-price">من ${esc(s.price)} جنيه · التسليم في نفس اليوم تقريبًا</p>
+  </section>
+
+  <section class="promo"><p class="eyebrow">شوف بعينك</p><h2>هديتك بتبقى كده</h2>
+    <div class="phone"><div class="notch"></div><div class="screen"><video id="promoV" poster="/brand/promo-v3.webp" preload="none" playsinline loop></video><button type="button" class="pplay" id="promoP" aria-label="شغّل الفيديو"><span></span></button></div></div>
   </section>
 
   <section class="inside">
@@ -77,13 +82,26 @@ function page(s, templates, cat) {
     <p class="custom">ديزاين مخصوص؟ من ${esc(s.custom_price)} جنيه</p>
   </div></section>
 
-  <section class="designs" id="designs">
-    <h2>اختار ديزاين يشبهكم</h2>
-    <div class="chips"><button class="chip ${cat === 'all' ? 'on' : ''}" data-cat="all">الكل</button>${cats.map((c) => `<button class="chip ${cat === c.key ? 'on' : ''}" data-cat="${c.key}">${c.label}</button>`).join('')}</div>
-    <div class="dgrid">${shown.map((t) => card(t, s)).join('')}</div>
+  <section class="leadform" id="order">
+    <img class="mascot cta-m" src="/brand/mascot/point.svg" alt="" width="110" height="110" />
+    <h2>سيب رقمك ونكلمك</h2>
+    <form id="lead" autocomplete="off">
+      <input name="name" placeholder="اسمك" required maxlength="60" />
+      <input name="phone" type="tel" inputmode="tel" dir="ltr" placeholder="رقم الواتساب" required minlength="7" maxlength="20" />
+      <select name="tpl"><option value="">مش محدد ديزاين</option>${templates.map((t) => `<option value="${esc(t.key)}">${esc(t.name)}</option>`).join('')}</select>
+      <input name="website" class="hp" tabindex="-1" autocomplete="off" />
+      <button class="btn pri" type="submit">ابعت</button>
+      <p class="lead-msg" id="leadmsg" hidden></p>
+    </form>
   </section>
 
-  <footer class="foot"><img src="/brand/wordmark.png" alt="Hikaya" /><p>الهدية اللي معاكم دايمًا</p><div class="icons">${icons(s)}</div></footer>`;
+  <section class="designs" id="designs">
+    <h2>أشهر الديزاينز</h2>
+    <div class="dgrid">${templates.map((t) => card(t, s)).join('')}</div>
+    <p class="allwrap"><a class="btn pri" href="/designs" data-link>شوف كل الديزاينز (${templates.length})</a></p>
+  </section>
+
+  <footer class="foot"><img src="/brand/wordmark.png" alt="Hikaya" /><p>الهدية اللي معاكم دايمًا</p><p class="credit">موسيقى الكريسماس: Kevin MacLeod (incompetech.com) · CC BY 4.0</p><div class="icons">${icons(s)}</div></footer>`;
 }
 
 export async function mountLanding(root) {
@@ -97,6 +115,13 @@ export async function mountLanding(root) {
   let cat = 'all';
   const draw = () => {
     root.innerHTML = `<div class="landing">${page(s, templates, cat)}</div>`;
+    const pv = root.querySelector('#promoV'), pp = root.querySelector('#promoP');
+    if (pv && pp) {
+      const io = new IntersectionObserver((es) => { if (es[0].isIntersecting) { pv.src = '/brand/promo-v3.mp4'; io.disconnect(); } }, { rootMargin: '300px' });
+      io.observe(pv);
+      pp.addEventListener('click', () => { if (!pv.src) pv.src = '/brand/promo-v3.mp4'; pv.controls = true; pv.muted = false; pv.play(); pp.hidden = true; });
+      pv.addEventListener('pause', () => { if (!pv.ended && pv.controls) return; });
+    }
     root.querySelectorAll('[data-cat]').forEach((b) =>
       b.addEventListener('click', () => {
         cat = b.dataset.cat;
@@ -107,8 +132,50 @@ export async function mountLanding(root) {
     );
   };
   draw();
+  root.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'lead') return;
+    e.preventDefault();
+    const f = e.target.elements;
+    const msg = root.querySelector('#leadmsg');
+    msg.hidden = false;
+    if (f.website.value || !sb) { msg.textContent = 'تمام ✓'; return; }
+    const { error } = await sb.from('orders').insert({
+      name: f.name.value.trim().slice(0, 60), phone: f.phone.value.trim().slice(0, 20),
+      template_key: f.tpl.value, source: 'site',
+    });
+    msg.textContent = error ? 'حصلت مشكلة، ابعتلنا على واتساب.' : 'وصلنا طلبك، هنكلمك قريب ✓';
+    if (!error) e.target.reset();
+  });
   const [ns, nt] = await Promise.all([loadSettings(), loadTemplates()]);
   s = ns;
   templates = nt;
+  draw();
+}
+
+
+// صفحة الديزاينز: كل القوالب مع فلتر التصنيف
+export async function mountGallery(root) {
+  document.title = 'كل الديزاينز | Hikaya';
+  document.body.style.background = '';
+  document.body.dataset.page = 'landing';
+  let s = { ...DEFAULT_SETTINGS };
+  let templates = DEFAULT_TEMPLATES;
+  let cat = 'all';
+  const draw = () => {
+    const cats = CATEGORIES.filter((c) => templates.some((t) => t.category === c.key));
+    const shown = cat === 'all' ? templates : templates.filter((t) => t.category === cat);
+    root.innerHTML = `<div class="landing">
+      <header class="top"><a href="/" data-link class="logo"><img src="/brand/wordmark.png" alt="Hikaya" /></a><nav class="icons">${icons(s)}</nav></header>
+      <section class="designs gallery">
+        <h2>كل الديزاينز (${shown.length})</h2>
+        <div class="chips"><button class="chip ${cat === 'all' ? 'on' : ''}" data-cat="all">الكل</button>${cats.map((c) => `<button class="chip ${cat === c.key ? 'on' : ''}" data-cat="${c.key}">${c.label}</button>`).join('')}</div>
+        ${cat === 'all' ? cats.map((c) => `<h3 class="rowh">${c.label}</h3><div class="dgrid">${templates.filter((t) => t.category === c.key).map((t) => card(t, s)).join('')}</div>`).join('') : `<div class="dgrid">${shown.map((t) => card(t, s)).join('')}</div>`}
+        <p class="allwrap"><a class="btn ghost" href="/" data-link>الرئيسية</a></p>
+      </section></div>`;
+    root.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => { cat = b.dataset.cat; draw(); window.scrollTo(0, 0); }));
+  };
+  draw();
+  const [ns, nt] = await Promise.all([loadSettings(), loadTemplates()]);
+  s = ns; templates = nt;
   draw();
 }
