@@ -17,7 +17,9 @@ jobs:
         with:
           node-version: 22
       - run: npm install
-      - run: npm run build
+      # البناء بياخد هدفه من .env.webapp، والفحص بيفشل لو الـbundle طلع بيشاور على مشروع تاني
+      - run: npm run build:webapp
+      - run: npm run verify:webapp
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

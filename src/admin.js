@@ -200,12 +200,13 @@ let tabSeq = 0;
 async function tabGifts(el) {
   const my = ++tabSeq;
   el.innerHTML = '<div class="panel"><div class="spin"></div></div>';
-  const { data, error } = await sb.from('gifts').select('id,slug,title,status,created_at,edit_hash,edit_forever,templates(name)').order('created_at', { ascending: false });
+  const { data, error } = await sb.from('gifts').select('id,slug,title,status,created_at,edit_hash,edit_forever,edit_code_plain,passcode_hash,passcode_plain,passcode_changed_at,templates(name)').order('created_at', { ascending: false });
   if (my !== tabSeq) return;
   if (error) return fail(error);
   el.innerHTML = `<div class="panel"><div class="bar2"><h2>الهدايا</h2><button class="abtn pri" id="new">+ هدية جديدة</button></div>
     <div class="list">${data.length ? data.map((g) => `<div class="row g" data-id="${g.id}" data-slug="${esc(g.slug)}">
-      <div class="grow"><b>${esc(g.title || 'بدون عنوان')}</b><small class="muted">${esc((g.templates && g.templates.name) || '')} · /g/${esc(g.slug)}</small></div>
+      <div class="grow"><b>${esc(g.title || 'بدون عنوان')}</b><small class="muted">${esc((g.templates && g.templates.name) || '')} · /g/${esc(g.slug)}</small>
+        <small class="passline">${g.passcode_hash ? `🔒 الباسورد: <b dir="ltr">${esc(g.passcode_plain || '—')}</b>${g.passcode_plain ? '' : ' <em>(قديم، مش متسجل)</em>'}${g.passcode_changed_at ? ` · اتغير ${esc(new Date(g.passcode_changed_at).toLocaleDateString('ar-EG'))}` : ''}` : '🔓 مفيش باسورد'}</small></div>
       <span class="pill ${g.status}">${g.status === 'published' ? 'منشورة' : 'مسودة'}</span>${g.edit_hash ? `<span class="pill code${g.edit_forever ? ' forever' : ''}">${g.edit_forever ? '🔑 دائم' : '🔑 عادي'}</span>` : ''}
       <button class="abtn sm pri live">✏️ تعديل مباشر</button><button class="abtn sm edit">فورم</button><button class="abtn sm code">🔑 كود العميل</button><button class="abtn sm cp">لينك</button><button class="abtn sm danger del">حذف</button></div>`).join('') : '<p class="muted">مفيش هدايا لسه.</p>'}</div></div>`;
   $('#new').addEventListener('click', () => giftEditor(el, null));
@@ -238,6 +239,14 @@ async function liveEditor(el, id) {
     template: t, content: g.data.content, title: g.data.title, songId: g.data.song_id,
     songs: (sq.data || []).map((s) => ({ id: s.id, title: s.title, path: s.file_path, size: s.size_bytes, mine: !!s.gift_id })),
     publicUrl: `${location.origin}/g/${g.data.slug}`, mediaUrl,
+    passcode: g.data.passcode_plain || '',
+    hasPasscode: !!g.data.passcode_hash,
+    async onSetPasscode(pass) {
+      const { error } = await sb.rpc('admin_set_passcode', { p_gift: id, p_pass: pass });
+      if (error) throw error;
+      g.data.passcode_plain = pass || null;
+      g.data.passcode_hash = pass ? 'set' : null;
+    },
     async uploadImage(blob) {
       const path = `${id}/${uid()}.${extOf(blob)}`;
       const up = await sb.storage.from('gift-media').upload(path, blob, { contentType: blob.type });
@@ -273,7 +282,9 @@ async function editCode(el, g) {
     m.innerHTML = `<div class="panel"><h2>كود تعديل العميل</h2>
       <p class="muted">العميل بيعدّل هديته (صور وأغاني ونصوص وألوان) من لينك خاص + كود، من غير حساب.</p>
       <div class="linkbox"><b>لينك التعديل:</b><span dir="ltr">${esc(link)}</span>
-      <b>الحالة:</b><span>${g.edit_hash ? 'فيه كود شغال' : 'مفيش كود لسه'} · ${forever ? 'دائم ♾' : 'عادي (بيقفل بعد شوية)'}</span></div>
+      <b>الحالة:</b><span>${g.edit_hash ? 'فيه كود شغال' : 'مفيش كود لسه'} · ${forever ? 'دائم ♾' : 'عادي (بيقفل بعد شوية)'}</span>
+      <b>كود التعديل الحالي:</b><span dir="ltr" class="bigcode">${esc(g.edit_code_plain || (g.edit_hash ? 'مش متسجل (اتعمل قبل التحديث)' : 'مفيش'))}</span>
+      <b>باسورد الهدية:</b><span dir="ltr">${esc(g.passcode_plain || (g.passcode_hash ? 'قديم — مش متسجل' : 'مفيش باسورد'))}</span></div>
       <label class="chk"><input type="checkbox" id="fev" ${forever ? 'checked' : ''}> كود دائم — يفضل شغال على طول، مش هيقفل ولا يحتاج يتبعت تاني</label>
       <div class="acts"><button class="abtn pri" id="gen">${g.edit_hash ? 'اعمل كود جديد' : 'اعمل كود'}</button><button class="abtn" id="cpl2">نسخ اللينك</button><button class="abtn" id="cls">قفل</button></div>
       <div id="newcode"></div></div>`;
@@ -296,6 +307,7 @@ async function editCode(el, g) {
       const { error } = await sb.rpc('admin_set_edit_code', { p_gift: id, p_code: code });
       if (error) return fail(error);
       g.edit_hash = 'set';
+      g.edit_code_plain = code;
       const msg = `تقدر تعدّل هديتك (صور وأغاني ونصوص وألوان) من هنا:\n${link}\nكود التعديل: ${code}${forever ? '\n(الكود ده شغال على طول، احفظه)' : ''}`;
       $('#newcode', m).innerHTML = `<div class="linkbox"><b>الكود الجديد (بيظهر مرة واحدة بس):</b><span dir="ltr" class="bigcode">${esc(code)}</span></div>
         <div class="acts"><button class="abtn pri" id="cpm">نسخ الرسالة كاملة</button><a class="abtn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">ابعتها واتساب</a></div>`;
@@ -358,6 +370,7 @@ async function giftEditor(el, id) {
     <hr>
     ${field('الأغنية', `<select name="song_id"><option value="">من غير أغنية</option>${songs.map((s) => `<option value="${s.id}" ${s.id === g.song_id ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select>`)}
     ${field(g.passcode_hash ? 'باسورد جديد (فيه باسورد محفوظ — سيبه فاضي عشان مايتغيرش)' : 'باسورد للهدية (اختياري)', inp('passcode', '', 'autocomplete="off"'))}
+    ${g.passcode_hash ? `<div class="f"><span>الباسورد الحالي</span><small dir="ltr" class="curpass">${esc(g.passcode_plain || 'مش متسجل (اتعمل قبل الميزة دي)')}</small></div>` : ''}
     ${g.passcode_hash ? '<label class="chk"><input type="checkbox" name="rmpass"> شيل الباسورد</label>' : ''}
     <div class="acts"><button class="abtn pri">حفظ</button><button type="button" class="abtn" id="prev">معاينة</button></div>
     <div id="linkbox"></div></form>`;

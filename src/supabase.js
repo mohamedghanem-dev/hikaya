@@ -2,8 +2,11 @@ import { createClient } from '@supabase/supabase-js';
 import { DEFAULT_SETTINGS, DEFAULT_TEMPLATES } from './data.js';
 
 // الـ anon key عام بطبيعته (الحماية من RLS في قاعدة البيانات) — ينفع يتحط هنا
-const url = import.meta.env.VITE_SUPABASE_URL || 'https://esqychmfpaioszseryuw.supabase.co';
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVzcXljaG1mcGFpb3N6c2VyeXV3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI5NzM0OTYsImV4cCI6MjEwODU0OTQ5Nn0.KbD1KpEIKlzqaAP-VSWpXFKXN_QIXiNZ4DCjaxkV4js';
+// مفيش قيمة افتراضية هنا بالقصد. مشروع الداتابيز بيتحدد وقت البناء من .env.<mode>
+// والبناء بيفشل لو المتغير مش موجود (vite.config.js). أي قيمة افتراضية هنا معناها إن
+// بناء ناسي المتغير بيشاور على داتابيز تانية في صمت — ده اللي حصل في ١٣ ديسمبر ٢٠٢٦.
+const url = import.meta.env.VITE_SUPABASE_URL;
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 export const sb = url && key ? createClient(url, key) : null;
 

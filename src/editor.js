@@ -52,6 +52,7 @@ export function mountEditor(box, o) {
   let title = o.title || '';
   let songId = o.songId || null;
   let songs = [...(o.songs || [])];
+  let passcode = o.passcode || '';
   let editing = true;
   let dirty = false;
   let tab = '';
@@ -332,10 +333,31 @@ export function mountEditor(box, o) {
     },
 
     gen(el) {
+      const passBox = o.onSetPasscode ? `<div class="passbox"><b>🔒 باسورد الهدية</b>
+        <p class="hint">الباسورد اللي بيفتح الهدية. اكتب واحد جديد ودوس حفظ، أو دوس «شيل الباسورد» عشان تفتح من غير باسورد.</p>
+        <input id="gpass" dir="ltr" value="${esc(passcode)}" placeholder="مفيش باسورد" autocomplete="off" autocapitalize="off" maxlength="40">
+        <div class="btns"><button class="eb pri" id="gpssave">احفظ الباسورد</button><button class="eb" id="gpsrm">شيل الباسورد</button></div>
+        <small class="muted" id="gpsmsg">${passcode ? 'الباسورد الحالي ظاهر فوق' : (o.hasPasscode ? 'فيه باسورد متسجل قبل كده — اكتب واحد جديد عشان يتغيّر' : 'مفيش باسورد على الهدية')}</small></div>` : '';
       el.innerHTML = `<label class="fl"><span>العنوان اللي بيظهر قبل ما يفتحوا الهدية</span><input id="gtitle" value="${esc(title)}" maxlength="120"></label>
+        ${passBox}
         ${o.publicUrl ? `<div class="linkc"><b>لينك الهدية</b><span dir="ltr">${esc(o.publicUrl)}</span><div class="btns"><button class="eb sm" id="gcp">نسخ</button><a class="eb sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(o.publicUrl)}">ابعته واتساب</a></div></div>` : ''}`;
       el.oninput = (e) => { if (e.target.id === 'gtitle') { title = e.target.value; markDirty(); refreshTitle(); } };
-      el.onclick = async (e) => { if (e.target.id === 'gcp') { try { await navigator.clipboard.writeText(o.publicUrl); toast('اتنسخ'); } catch (_) { prompt('انسخ اللينك:', o.publicUrl); } } };
+      el.onclick = async (e) => {
+        if (e.target.id === 'gcp') { try { await navigator.clipboard.writeText(o.publicUrl); toast('اتنسخ'); } catch (_) { prompt('انسخ اللينك:', o.publicUrl); } }
+        if (e.target.id === 'gpssave' || e.target.id === 'gpsrm') {
+          const val = e.target.id === 'gpsrm' ? '' : ($('#gpass', el).value || '').trim();
+          const btn = e.target;
+          btn.disabled = true;
+          try {
+            await o.onSetPasscode(val);
+            passcode = val;
+            o.passcode = val;
+            o.hasPasscode = !!val;
+            toast(val ? 'الباسورد اتغيّر ✓' : 'اتشال الباسورد ✓');
+            TABS.gen(el);
+          } catch (er) { toast((er && er.message) || 'تغيير الباسورد فشل', true); btn.disabled = false; }
+        }
+      };
     },
   };
 

@@ -69,3 +69,9 @@
 .ed-full { position: absolute; inset: 0; z-index: 200; background: #fff; overflow-y: auto; }
 .ed-full .closem { position: fixed; inset-block-start: 10px; inset-inline-end: 10px; z-index: 210; background: #fff; box-shadow: 0 3px 12px rgba(0, 0, 0, .25); }
 .ed [hidden], .ed-sheet[hidden], .ed-toast[hidden], .mini[hidden] { display: none !important; }
+
+/* v4: باسورد الهدية جوه إعدادات المحرر */
+.passbox { display: grid; gap: 6px; margin-top: 14px; padding: 12px; border-radius: 14px; background: #f4f1ff; border: 1.5px solid #6d28b8; }
+.passbox b { font-size: .92rem; }
+.passbox input { font: inherit; padding: 10px 12px; border: 2px solid #d9cdf0; border-radius: 12px; background: #fff; font-weight: 700; letter-spacing: .04em; }
+.passbox small { font-size: .78rem; color: #6b5a78; }
