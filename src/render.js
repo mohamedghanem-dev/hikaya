@@ -74,6 +74,22 @@ const E = (ctx, k, ph = '') => (ctx && ctx.edit ? ` data-ed="${k}"${ph ? ` data-
 const IMG = (ctx, k) => (ctx && ctx.edit ? ` data-img="${k}"` : '');
 
 const SECTIONS = {
+  // قالب الرسالة: غلاف ظرف بيتفتح، وبعده الرسالة بس
+  envelope(c, p, ctx) {
+    if (ctx.edit || ctx.mini) return '';
+    return `<div class="env-cover" data-envelope>
+      <div class="env-stage">
+        <p class="env-brand">صُنعت بحب من <b>Hikaya</b></p>
+        <div class="env" role="button" tabindex="0" aria-label="افتح الرسالة">
+          <div class="env-back"></div>
+          <div class="env-front"></div>
+          <div class="env-flap"></div>
+          <div class="env-seal">ح</div>
+        </div>
+        <p class="env-cue">دوس على الظرف</p>
+      </div></div>`;
+  },
+
   cover(c, p, ctx) {
     if (ctx.edit || ctx.mini) return '';
     return `<div class="cover" data-cover><div class="cv-in"><div class="cv-ring"><span>🎁</span></div><h2>${esc(c.names || '')}</h2><p>${esc(c.coverText || 'فيه حاجة مستنياكم جوه')}</p><button type="button" class="gbtn yes" data-open>افتح الهدية</button></div></div>`;
@@ -151,8 +167,11 @@ const SECTIONS = {
   },
 
   message(c, p, ctx) {
-    if (ctx.edit) return `<section class="sec message card">${heading(p, 'رسالة')}<p class="typed" style="white-space:pre-wrap"${E(ctx, 'message', 'اكتب رسالتك هنا')}>${esc(c.message || '')}</p></section>`;
+    if (ctx.edit) return `<section class="sec message card">${variant('message', p) === 'words' ? '' : heading(p, 'رسالة')}<p class="typed" style="white-space:pre-wrap"${E(ctx, 'message', 'اكتب رسالتك هنا')}>${esc(c.message || '')}</p></section>`;
     if (!c.message) return '';
+    if (variant('message', p) === 'words') {
+      return `<section class="sec message card letter-words"><p class="msg-words" data-words="${esc(c.message)}"></p></section>`;
+    }
     if (variant('message', p) === 'letter') {
       return `<section class="sec message letter"><button type="button" class="env" data-env><span>💌</span><small>دوس عشان تفتحه</small></button>
         <div class="paper card" hidden>${heading(p, 'رسالة')}<p class="typed" data-tw="${esc(c.message)}"></p></div></section>`;

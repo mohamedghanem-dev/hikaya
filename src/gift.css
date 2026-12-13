@@ -249,3 +249,117 @@
 .gb.open .gb-img { animation: none; transform: translateY(-30%) scale(1.5) rotate(-12deg); opacity: 0; }
 .gb.open .gb-card, .static .gb-card { opacity: 1; transform: none; }
 .static .gb-img { display: none; }
+
+/* ===== قالب الرسالة: الظرف ===== */
+.env-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--accent) 35%, transparent), transparent 65%), linear-gradient(180deg, var(--bg2, #3d1a24), var(--bg, #2a1016) 60%);
+  perspective: 1100px;
+  transition: opacity 0.55s ease, transform 0.6s ease;
+  cursor: pointer;
+}
+.env-stage { display: flex; flex-direction: column; align-items: center; gap: 30px; padding: 0 6vw; }
+.env-brand { margin: 0; font-family: "Aref Ruqaa", serif; font-size: 15px; color: rgba(255, 246, 234, 0.62); letter-spacing: 0.01em; }
+.env-brand b { font-weight: 700; color: rgba(255, 246, 234, 0.85); }
+.gift:has(.env-cover:not(.gone)) .gift-brand { display: none; }
+.env-cover.open { cursor: default; }
+.env-cover.gone { opacity: 0; transform: translateY(8vh) scale(0.96); pointer-events: none; visibility: hidden; }
+
+.env-cover .env {
+  position: relative;
+  width: 86vw;
+  max-width: 370px;
+  aspect-ratio: 1.5;
+  transform-style: preserve-3d;
+  filter: drop-shadow(0 26px 32px rgba(0, 0, 0, 0.5));
+}
+.env-back, .env-front, .env-flap { position: absolute; }
+.env-back {
+  inset: 0;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #f2e3cb, #e5d3b6);
+}
+.env-front {
+  inset: 0;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #fbf1dd, #efdfc6);
+  clip-path: polygon(0 42%, 50% 94%, 100% 42%, 100% 100%, 0 100%);
+}
+.env-flap {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 62%;
+  background: linear-gradient(180deg, #fbf2e1, #ead9be);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transform-origin: top center;
+  transition: transform 0.7s cubic-bezier(0.55, 0, 0.15, 1);
+  z-index: 3;
+  backface-visibility: hidden;
+  filter: drop-shadow(0 2px 3px rgba(58, 42, 46, 0.14));
+}
+.env-cover.open .env-flap { transform: rotateX(-168deg); }
+.env-seal {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent, #b8436a) 60%, color-mix(in srgb, var(--accent) 60%, #000));
+  color: #fff2f6;
+  display: grid;
+  place-items: center;
+  font-family: "Aref Ruqaa", serif;
+  font-size: 18px;
+  z-index: 4;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+  transition: opacity 0.35s ease, transform 0.5s ease;
+}
+.env-cover.open .env-seal { opacity: 0; transform: scale(0.7) rotate(-25deg); }
+.env-cue {
+  position: static;
+  text-align: center;
+  margin: 0;
+  font-size: 14px;
+  color: rgba(255, 246, 234, 0.7);
+  animation: envCue 2.4s ease-in-out infinite;
+}
+.env-cover.open .env-cue { animation: none; opacity: 0; transition: opacity 0.3s ease; }
+@keyframes envCue { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+
+/* الرسالة كلمة كلمة */
+.letter-words {
+  background: var(--card, #fffaf0);
+  border-radius: var(--radius, 16px);
+  padding: 26px 22px 30px;
+  box-shadow: 0 24px 50px -30px rgba(0, 0, 0, 0.6);
+}
+.msg-words {
+  font-family: var(--font-body, "Amiri", serif);
+  font-size: clamp(19px, 5.2vw, 22px);
+  line-height: 2.05;
+  color: var(--ink, #3a2a2e);
+  text-align: right;
+  margin: 0;
+}
+.msg-words p { margin: 0 0 1.05em; }
+.msg-words p:last-child { margin-bottom: 0; }
+.msg-words .w {
+  display: inline-block;
+  opacity: 0;
+  filter: blur(3px);
+  transform: translateY(7px);
+  transition: opacity 0.5s ease, filter 0.55s ease, transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.msg-words .w.on { opacity: 1; filter: blur(0); transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .env-cover, .env-flap, .msg-words .w { transition-duration: 0.01s !important; }
+  .env-cue { animation: none; }
+}
