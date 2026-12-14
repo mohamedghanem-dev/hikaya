@@ -97,3 +97,9 @@ body[data-page="admin"] { background: linear-gradient(180deg, #f7eef6, #fbf6fb 4
 .codebox .panel { max-width: 440px; width: 100%; }
 .bigcode { font: 800 1.6rem ui-monospace, monospace; letter-spacing: 3px; color: #137a39; }
 .row .live { order: -1; }
+
+/* v4: باسورد الهدية في لوحة التحكم */
+.passline { font-size: .78rem; color: #6b4a5c; }
+.passline b { color: #4a1531; letter-spacing: .05em; font-size: .85rem; }
+.passline em { font-style: normal; color: #9a6200; }
+.curpass { font-weight: 800; letter-spacing: .05em; font-size: .95rem; color: #4a1531; }

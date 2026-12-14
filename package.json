@@ -6,6 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:webapp": "vite build --mode webapp",
+    "verify:webapp": "node scripts/verify-build.mjs webapp dist",
+    "predeploy:webapp": "npm run build:webapp && npm run verify:webapp",
+    "check:schema": "node scripts/schema-check.mjs webapp",
+    "selftest": "node scripts/selftest.mjs webapp",
     "preview": "vite preview",
     "gen:sql": "node scripts/gen-sql.mjs"
   },

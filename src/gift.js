@@ -353,6 +353,56 @@ export function initGift(root, opts = {}) {
     if (layer && chars) for (let i = 0; i < 12; i++) setTimeout(() => floaty(layer, chars, true), i * 80);
   });
 
+  // قالب الرسالة: الظرف بيتفتح، وبعده الكلام بينزل كلمة كلمة
+  const envCover = gift.querySelector('[data-envelope]');
+  const wordsEl = gift.querySelector('[data-words]');
+  const revealWords = () => {
+    if (!wordsEl || wordsEl.dataset.started) return;
+    wordsEl.dataset.started = '1';
+    const text = wordsEl.dataset.words || '';
+    wordsEl.textContent = '';
+    const lines = text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    const spans = [];
+    lines.forEach((line) => {
+      const p = document.createElement('p');
+      line.split(/\s+/).filter(Boolean).forEach((word, i) => {
+        if (i) p.appendChild(document.createTextNode(' '));
+        const sp = document.createElement('span');
+        sp.className = 'w';
+        sp.textContent = word;
+        p.appendChild(sp);
+        spans.push(sp);
+      });
+      wordsEl.appendChild(p);
+    });
+    spans.forEach((sp, i) => setTimeout(() => sp.classList.add('on'), i * 60));
+  };
+  if (envCover) {
+    const openEnv = () => {
+      if (envCover.dataset.open) return;
+      envCover.dataset.open = '1';
+      envCover.classList.add('open');
+      setTimeout(() => {
+        envCover.classList.add('gone');
+        document.body.style.overflow = '';
+        setTimeout(() => envCover.remove(), 700);
+      }, 950);
+      setTimeout(revealWords, 1050);
+      if (navigator.vibrate) navigator.vibrate(10);
+    };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      envCover.classList.add('gone');
+      envCover.remove();
+      revealWords();
+    } else {
+      document.body.style.overflow = 'hidden';
+      envCover.addEventListener('click', openEnv);
+      envCover.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') openEnv();
+      });
+    }
+  }
+
   const api = {
     startMusic: () => audio && audio.play().catch(() => {}),
     destroy: () => {

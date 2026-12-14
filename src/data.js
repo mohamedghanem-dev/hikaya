@@ -13,6 +13,7 @@ export const SECTION_TYPES = {
   timeline: 'تواريخ مميزة',
   photos: 'صور',
   message: 'رسالة',
+  envelope: 'ظرف بيتفتح (قالب الرسالة)',
   game: 'لعبة "بتحبيني؟"',
   details: 'تفاصيل المناسبة',
   countdown: 'عد تنازلي',
@@ -33,7 +34,7 @@ export const VARIANTS = {
   photos: { polaroid: 'بولارويد', string: 'على حبل', film: 'شريط فيلم', hearts: 'قلوب', grid: 'شبكة', stack: 'كروت بتتسحب' },
   timeline: { line: 'خط', rose: 'ورد' },
   closing: { plain: 'عادي', replay: 'زرار اقرأها تاني' },
-  message: { typed: 'بتتكتب', letter: 'ظرف بيتفتح' },
+  message: { typed: 'بتتكتب', letter: 'ظرف بيتفتح', words: 'كلمة كلمة' },
 };
 
 export const THEME_FONTS = ['Cairo', 'Lalezar', 'Aref Ruqaa', 'Amiri', 'El Messiri', 'Reem Kufi', 'Marhey', 'Rakkas', 'Lemonada'];
@@ -111,10 +112,10 @@ const lengthen = (list, category) => {
   out.push(closing);
   return out;
 };
-const tpl = (key, name, category, badge, description, theme, sections, sample, song) => ({
+const tpl = (key, name, category, badge, description, theme, sections, sample, song, exact) => ({
   key, name, category, badge, description, sort: ++order,
   theme: { fontBody: 'Cairo', deco: 'none', style: 'soft', radius: 22, ...theme },
-  sections: lengthen(sections, category).map(sec),
+  sections: (exact ? sections : lengthen(sections, category)).map(sec),
   sample: { ...EXTRA, ...sample, song },
 });
 
@@ -196,6 +197,10 @@ const WED = {
 };
 
 export const ALL_TEMPLATES = [
+  tpl('message-envelope', 'رسالة', 'love', 'جديد', 'هدية تفتح كظرف، وجوّاها رسالتك بس: من غير صور ولا تواريخ ولا عداد.',
+    { bg: '#2a1016', bg2: '#3d1a24', ink: '#3a2a2e', accent: '#b8436a', accent2: '#c3a06a', card: '#fffaf0', fontHead: 'Aref Ruqaa', fontBody: 'Amiri', deco: 'none', style: 'soft', radius: 16 },
+    ['envelope', 'message|رسالة|words'],
+    { message: 'حبيت أكتبلك حاجة مش عشان مناسبة، عشان أنا حابب أقولك إنك من الناس اللي بتفرق معايا بجد.\nكل مرة نتكلم فيها بحس إن الدنيا بتهدى شوية، واليوم اللي فيه كلام معاك بيبقى أحلى من اللي قبله.\nولو الأيام شغلتك أو بعدتك، أنا هنا زي ما أنا، في نفس المكان اللي بتلاقيني فيه.\nخد بالك من نفسك، وكل ما تحس إنك محتاج حد يسمعك ابعتلي. وكفاية إنك تعرف إن فيه حد شايفك أحسن مما إنت شايف نفسك.' }, '', true),
   // ---- حب ----
   tpl('love-pink', 'Pink', 'love', 'best seller', 'عداد من أول يوم وتواريخكم وصوركم ورسالة بتتكتب قدامها.',
     { bg: '#ffe8ef', bg2: '#fff7fa', ink: '#7a1d48', accent: '#ec4c8a', accent2: '#ffb3cd', card: '#ffffff', fontHead: 'Lalezar', deco: 'hearts' },
@@ -350,6 +355,7 @@ export const ALL_TEMPLATES = [
 
 // الـ 16 قالب المعروضين. الباقي (38 قالب قديم) محفوظ في ALL_TEMPLATES وبيتخبى بعلامة is_active=false (ممكن يرجعوا)
 export const KEEP_KEYS = [
+  'message-envelope',
   'love-pink', 'love-lavender', 'love-night', 'love-letter', 'love-diary', 'love-petals',
   'friends-notebook', 'friends-pop', 'friends-night',
   'birthday-pink', 'birthday-candles', 'birthday-gold',

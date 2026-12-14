@@ -53,6 +53,12 @@ export async function mountCustomer(root, slug) {
       slug,
       publicUrl: `${location.origin}/g/${slug}`,
       mediaUrl,
+      passcode: g.passcode || '',
+      hasPasscode: !!g.has_passcode,
+      async onSetPasscode(pass) {
+        const { error: er } = await sb.rpc('edit_set_passcode', { p_token: token, p_pass: pass });
+        if (er) throw new Error(/expired/.test(er.message) ? 'الجلسة خلصت، ادخل تاني.' : /long/.test(er.message) ? 'الباسورد طويل، خليه أقصر.' : 'تغيير الباسورد فشل');
+      },
       async uploadImage(blob) {
         const path = await slot(blob.type === 'image/webp' ? 'webp' : 'jpg');
         const up = await sb.storage.from('gift-media').upload(path, blob, { contentType: blob.type });

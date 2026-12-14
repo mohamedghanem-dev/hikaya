@@ -50,6 +50,16 @@ export async function mountGift(root, slug) {
   const intro = (data) => {
     const tpl = data.template || DEFAULT_TEMPLATES[0];
     paint({ ...(tpl.theme || {}), ...((data.content && data.content.look) || {}) });
+    // القوالب اللي الغلاف بتاعها هو الفتحة نفسها (زي الظرف) مالهاش شاشة قبلها — دوسة واحدة وخلاص
+    if ((tpl.sections || []).some((x) => x && x.type === 'envelope')) {
+      root.innerHTML = renderGift(tpl, data.content || {}, { photoUrl: (p) => mediaUrl('gift-media', p) });
+      initGift(root, {
+        songUrl: data.song ? mediaUrl('music', data.song.path) : '',
+        songTitle: data.song && data.song.title,
+        songCredit: (DEFAULT_SONGS.find((x) => data.song && x.file === data.song.path) || {}).credit,
+      });
+      return;
+    }
     root.innerHTML = screen(`<img class="mascot big" src="/brand/mascot/gift.svg" alt="" width="220" height="220" />
       <h1 class="lead">${esc(data.title || 'هدية ليك')}</h1>
       <button class="btn pri open" type="button">افتح الهدية 🎁</button>`);
@@ -84,6 +94,8 @@ export async function mountDemo(root, key) {
     renderGift(tpl, tpl.sample || {}, { photoUrl: (p) => mediaUrl('gift-media', p) }) +
     `<div class="demo-end"><img class="mascot" src="/brand/mascot/happy.svg" alt="" width="150" height="150" /><p>عجبك الديزاين ده؟</p><a class="btn wa" href="${esc(order)}" target="_blank" rel="noopener">اطلب على واتساب</a></div>`;
   const api = initGift(root, { songUrl: song ? song.file : '', songTitle: song ? song.title : '', songCredit: song && song.credit });
+  // نفس الحكاية في الديمو: الظرف هو الغلاف، مش محتاج غلاف تاني فوقه
+  if ((tpl.sections || []).some((x) => x && x.type === 'envelope')) return;
   // المتصفحات بتمنع تشغيل الصوت لوحده، فأول لمسة على الغلاف بتفتح الهدية وتشغّل الأغنية
   const cover = document.createElement('div');
   cover.className = 'tapcover';
