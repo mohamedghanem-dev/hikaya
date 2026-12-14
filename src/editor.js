@@ -60,8 +60,12 @@ export function mountEditor(box, o) {
   const secTypes = (tpl.sections || []).filter((s) => s.enabled !== false).map((s) => s.type);
   const has = (...t) => t.some((x) => secTypes.includes(x));
   const photoUrl = (p) => o.mediaUrl('gift-media', p);
-  // قالب الرسالة: لوحة العميل بتفتح على كتابة الرسالة بس
+  // قالب الرسالة: لوحة العميل بتفتح على كتابة الرسالة بس — بس تابات المحتوى بتختفي،
+  // و«عام» بتفضل موجودة لأن فيها باسورد الهدية ولينكها (من غيرها العميل مش يقدر يغيّر الباسورد)
   const onlyMessage = secTypes.includes('envelope');
+  const ED_TABS = onlyMessage
+    ? [['gen', '⚙️', 'عام']]
+    : [['look', '🎨', 'الشكل'], ['photos', '🖼️', 'الصور'], ['song', '🎵', 'الأغنية'], ['details', '📅', 'تفاصيل'], ['gen', '⚙️', 'عام']];
 
   box.innerHTML = `<div class="ed">
     <header class="ed-top"><button class="eb" id="ex" aria-label="خروج">✕</button>
@@ -70,13 +74,8 @@ export function mountEditor(box, o) {
     <div class="ed-stage" id="stage"><div class="ed-phone" id="ph"></div></div>
     <button class="ed-pencil on" id="pen" aria-label="تعديل بالقلم">✏️<span>تعديل</span></button>
     <div class="ed-sheet" id="sheet" hidden><div class="ed-sh-h"><b id="shh"></b><button class="eb" id="shx">✕</button></div><div class="ed-sh-b" id="shb"></div></div>
-    ${onlyMessage ? '' : `<nav class="ed-tabs">
-      <button data-t="look">🎨<span>الشكل</span></button>
-      <button data-t="photos">🖼️<span>الصور</span></button>
-      <button data-t="song">🎵<span>الأغنية</span></button>
-      <button data-t="details">📅<span>تفاصيل</span></button>
-      <button data-t="gen">⚙️<span>عام</span></button>
-    </nav>`}<div class="ed-toast" id="etoast" hidden></div></div>`;
+    <nav class="ed-tabs">${ED_TABS.map(([t, e, l]) => `<button data-t="${t}">${e}<span>${l}</span></button>`).join('')}</nav>
+    <div class="ed-toast" id="etoast" hidden></div></div>`;
   const stage = $('#stage', box);
   const ph = $('#ph', box);
   const toast = (m, bad) => {
